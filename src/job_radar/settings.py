@@ -32,7 +32,7 @@ def load_json(path: str | Path) -> dict[str, Any]:
 # Settings that are lists. Written on one line ("titles: Accountant"), YAML reads a single string,
 # which would otherwise be searched and matched letter by letter.
 LIST_SETTINGS = {
-    "search": ("sites", "queries", "titles", "exclude_title_terms"),
+    "search": ("sites", "queries", "titles", "exclude_title_terms", "exclude_companies"),
     "ranking": ("hard_reject_title_terms",),
     "matching": ("soft_skills", "related_title_keywords", "context_title_keywords", "context_words"),
 }

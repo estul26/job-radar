@@ -218,3 +218,31 @@ def test_a_project_with_many_bullets_on_one_topic_does_not_outrank_a_broader_one
     detected = {"wound care", "charting"}
     names = [p["name"] for p in tailored_projects({"projects": [narrow, broad]}, "Wound care, charting.", detected)]
     assert names == ["Broad", "Narrow"]
+
+
+def test_soft_skills_do_not_receive_full_detected_bonus_during_tailoring():
+    vocab = Vocabulary(
+        skills={"documentation": ("documentation", "document"), "wound care": ("wound care",)},
+        soft_skills=frozenset({"documentation"}),
+    )
+    master = {
+        "identity": {"name": "Sam"},
+        "summary": {"experience": "", "credentials": "", "capabilities": []},
+        "technical_skills": [],
+        "experience": [
+            {
+                "role": "Nurse",
+                "company": "Clinic",
+                "dates": "2026",
+                "max_bullets": 1,
+                "bullets": [
+                    {"text": "Wrote notes.", "tags": ["documentation"]},
+                    {"text": "Provided wound care.", "tags": ["wound care"]},
+                ],
+            }
+        ],
+        "education": [],
+        "certifications": [],
+    }
+    content = tailor_content(master, {"title": "Nurse", "description": "Document wound care daily."}, {}, vocab=vocab)
+    assert [b["text"] for b in content["experience"][0]["bullets"]] == ["Provided wound care."]

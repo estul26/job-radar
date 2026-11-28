@@ -6,11 +6,17 @@ from typing import Any
 import pandas as pd
 from jobspy import scrape_jobs
 
-from .normalize import normalize_dataframe, title_matches_exclusion
+from .normalize import normalize_dataframe, phrase_found, title_matches_exclusion
 
 
 def filter_excluded_titles(jobs: list[dict[str, Any]], terms: list[str]) -> list[dict[str, Any]]:
     return [job for job in jobs if not title_matches_exclusion(str(job.get("title", "")), terms)]
+
+
+def filter_excluded_companies(jobs: list[dict[str, Any]], companies: list[str]) -> list[dict[str, Any]]:
+    if not companies:
+        return jobs
+    return [job for job in jobs if not phrase_found(str(job.get("company", "")), companies)]
 
 
 def collect_jobs(config: dict[str, Any]) -> tuple[list[dict[str, Any]], list[str]]:
@@ -62,4 +68,5 @@ def collect_jobs(config: dict[str, Any]) -> tuple[list[dict[str, Any]], list[str
     combined = pd.concat([frame.dropna(axis=1, how="all") for frame in frames], ignore_index=True, sort=False)
     jobs = normalize_dataframe(combined)
     jobs = filter_excluded_titles(jobs, search.get("exclude_title_terms", []))
+    jobs = filter_excluded_companies(jobs, search.get("exclude_companies", []))
     return jobs, errors

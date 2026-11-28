@@ -284,6 +284,11 @@ def score_job(job: dict[str, Any], profile: dict[str, Any], config: dict[str, An
     ]
     hard_reject_reasons = list(dict.fromkeys(term for term in reject_terms if title_matches_exclusion(title, [term])))
 
+    company = str(job.get("company", ""))
+    for excluded in search.get("exclude_companies") or []:
+        if phrase_found(company, [excluded]):
+            hard_reject_reasons.append(f"excluded company: {excluded}")
+
     role_pts, role_reason = title_score(title, search.get("titles") or [], vocab)
     if role_pts == 0 and ranking.get("hard_reject_unrelated_titles", False):
         hard_reject_reasons.append("unrelated title")

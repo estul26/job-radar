@@ -309,3 +309,11 @@ def test_a_capped_job_is_listed_as_possible_in_the_report():
     capped = {**score_job(job("Registered Nurse", ""), PROFILE, CONFIG), "score": 80}
     report = build_report([], [capped], [], [], 1, 1, 60, 50)
     assert "🟡 POSSIBLE" in report and "GOOD MATCH" not in report
+
+
+def test_excluded_companies_are_hard_rejected():
+    config = {**CONFIG, "search": {**CONFIG["search"], "exclude_companies": ["Alignerr", "Outlier"]}}
+    bad = score_job({**job("Registered Nurse", "Wound care."), "company": "Alignerr"}, PROFILE, config)
+    good = score_job({**job("Registered Nurse", "Wound care."), "company": "Example Health"}, PROFILE, config)
+    assert bad["hard_reject"] is True and "excluded company: Alignerr" in bad["hard_reject_reasons"]
+    assert good["hard_reject"] is False

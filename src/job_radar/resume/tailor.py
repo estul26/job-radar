@@ -125,7 +125,7 @@ def tailor_content(
     master: dict[str, Any], job: dict[str, Any], scored: dict[str, Any], *, vocab: Vocabulary
 ) -> dict[str, Any]:
     job_text = f"{job.get('title', '')}\n{job.get('description', '')}"
-    detected = detect_skills(job_text, vocab)
+    detected = {skill for skill in detect_skills(job_text, vocab) if skill.lower() not in vocab.soft_skills}
 
     skills = sorted_items(master.get("technical_skills", []), job_text, detected)
 

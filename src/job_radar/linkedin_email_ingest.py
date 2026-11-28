@@ -19,7 +19,7 @@ from .github import GitHub
 from .ids import linkedin_job_id, linkedin_job_url
 from .issue_body import job_url, render_linkedin_alert
 from .matcher import Vocabulary, title_score
-from .normalize import split_company_location, title_matches_exclusion
+from .normalize import phrase_found, split_company_location, title_matches_exclusion
 from .report import write_report
 from .settings import load_config, load_json, normalize_profile
 
@@ -332,6 +332,7 @@ def ingest(
     target_titles: list[str],
     create_issue: Callable[[str, str], str],
     vocab: Vocabulary | None = None,
+    excluded_companies: list[str] | tuple[str, ...] = (),
     known_job_ids: frozenset[str] = frozenset(),
     since_days: int | None = None,
     dry_run: bool = False,
@@ -373,7 +374,12 @@ def ingest(
                         continue
 
                     title = candidate["title"]
-                    if title_matches_exclusion(title, exclusions) or title_score(title, target_titles, vocab)[0] <= 0:
+                    company = candidate.get("company", "")
+                    if (
+                        title_matches_exclusion(title, exclusions)
+                        or (excluded_companies and phrase_found(company, list(excluded_companies)))
+                        or title_score(title, target_titles, vocab)[0] <= 0
+                    ):
                         processed.add(job_id)
                         skipped += 1
                         off_target += 1
@@ -457,6 +463,7 @@ def main(*, dry_run: bool = False, since_days: int | None = None) -> int:
             exclusions=title_exclusions(config),
             target_titles=config["search"].get("titles") or [],
             vocab=Vocabulary.from_config(config),
+            excluded_companies=config["search"].get("exclude_companies") or [],
             create_issue=create_issue,
             known_job_ids=known_job_ids,
             since_days=since_days,
