@@ -83,7 +83,9 @@ def test_validate_active_job_rejects_challenge_login_non_job_and_empty_jd() -> N
     with pytest.raises(ChromeControlError, match="login wall"):
         validate_active_job(_sample_page(loginWall=True))
     with pytest.raises(ChromeControlError, match="not a LinkedIn job posting"):
-        validate_active_job(_sample_page(url="https://www.linkedin.com/feed/", currentUrl="https://www.linkedin.com/feed/"))
+        validate_active_job(
+            _sample_page(url="https://www.linkedin.com/feed/", currentUrl="https://www.linkedin.com/feed/")
+        )
     with pytest.raises(ChromeControlError, match="Could not read the job description"):
         validate_active_job(_sample_page(description="   "))
 
