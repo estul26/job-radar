@@ -193,6 +193,7 @@ For developers, or to check your setup before you push it.
 | `radar linkedin-search [...]` | Search LinkedIn in your signed-in Chrome (Mac, by hand) and import the cards |
 | `radar linkedin-import FILE` | Import cards saved by `linkedin-search --export` |
 | `radar linkedin-describe [...]` | Fill in LinkedIn Issues waiting for a description from their public posting pages (opt-in, your computer) |
+| `radar linkedin-clip [...]` | Clip the LinkedIn job in Chrome's active tab (Mac) into matching Issue(s) |
 | `radar scan-slot …`, `radar record-claim …` | Morning/evening deduplication for `daily-jobs.yml` |
 
 Check your scoring offline: save a few postings you'd apply for in the format of

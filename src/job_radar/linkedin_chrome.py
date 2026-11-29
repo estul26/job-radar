@@ -79,6 +79,16 @@ on run argv
 end run
 """
 
+EXECUTE_IN_ACTIVE_TAB = r"""
+on run argv
+  set javascriptCode to item 1 of argv
+  tell application "Google Chrome"
+    if (count of windows) is 0 then error "Google Chrome has no open window."
+    return execute active tab of front window javascript javascriptCode
+  end tell
+end run
+"""
+
 # The job cards on a LinkedIn search page, and whether you're signed in or being challenged.
 # Company and location come from LinkedIn's card classes; when those change, a line that looks
 # like a place (remote/hybrid/on-site, or "City, Region") is the location.
@@ -172,6 +182,177 @@ SCROLL_LINKEDIN_JS = r"""
 })()
 """
 
+# Read the single LinkedIn job posting currently visible in Chrome's active tab.
+# Works on both /jobs/view/<id>/ pages and split-pane search/collections pages (?currentJobId=<id>).
+LINKEDIN_JOB_DETAIL_JS = r"""
+(() => {
+  const cleanLine = value => String(value || "").replace(/\s+/g, " ").trim();
+  const cleanMultiline = value => String(value || "")
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map(line => line.replace(/[ \t]+/g, " ").trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
+  const firstText = (selectors, multiline = false) => {
+    for (const selector of selectors) {
+      const element = document.querySelector(selector);
+      if (!element) continue;
+      const value = multiline ? cleanMultiline(element.innerText) : cleanLine(element.innerText);
+      if (value) return value;
+    }
+    return "";
+  };
+
+  let jobId = "";
+  const pathMatch = String(location.href || "").match(/\/jobs\/view\/(\d+)/);
+  if (pathMatch) {
+    jobId = pathMatch[1];
+  } else {
+    try {
+      jobId = new URL(location.href).searchParams.get("currentJobId") || "";
+    } catch (_) {}
+  }
+  if (!jobId) {
+    const titleLink = document.querySelector(
+      ".job-details-jobs-unified-top-card__job-title a[href*='/jobs/view/'], "
+      + ".jobs-unified-top-card__job-title a[href*='/jobs/view/'], "
+      + "h1 a[href*='/jobs/view/']"
+    );
+    const linkMatch = String(titleLink?.href || "").match(/\/jobs\/view\/(\d+)/);
+    if (linkMatch) jobId = linkMatch[1];
+  }
+
+  const docTitleParts = cleanLine(document.title)
+    .replace(/\s*\|\s*LinkedIn\s*$/i, "")
+    .replace(/^\(\d+\)\s*/, "")
+    .split(/\s*\|\s*/)
+    .map(cleanLine)
+    .filter(Boolean);
+
+  const title = firstText([
+    ".job-details-jobs-unified-top-card__job-title h1",
+    ".job-details-jobs-unified-top-card__job-title",
+    ".jobs-unified-top-card__job-title",
+    ".top-card-layout__title",
+    "main h1",
+    "h1"
+  ]) || docTitleParts[0] || "";
+
+  const company = firstText([
+    ".job-details-jobs-unified-top-card__company-name a",
+    ".job-details-jobs-unified-top-card__company-name",
+    ".jobs-unified-top-card__company-name a",
+    ".jobs-unified-top-card__company-name",
+    ".topcard__org-name-link",
+    "main a[href*='/company/']"
+  ]) || (docTitleParts.length >= 2 ? docTitleParts[1] : "");
+
+  const metaContainer = document.querySelector(
+    ".job-details-jobs-unified-top-card__primary-description-container, "
+    + ".jobs-unified-top-card__primary-description, "
+    + ".topcard__flavor-row"
+  );
+  const metaText = cleanLine(metaContainer?.innerText || "");
+  const metaParts = metaText.split(/[·•|]/).map(cleanLine).filter(Boolean);
+
+  let locationText = firstText([
+    ".job-details-jobs-unified-top-card__bullet",
+    ".jobs-unified-top-card__bullet",
+    ".topcard__flavor--bullet"
+  ]);
+  if (!locationText && metaParts.length > 0) {
+    locationText = metaParts.find(part => !/\b(ago|applicant|clicked|people|reposted)\b/i.test(part)) || "";
+  }
+
+  const posted = metaParts.find(part => /\b(reposted|posted|minute|hour|day|week|month)s?\s+ago\b/i.test(part))
+    || firstText(["time", "[class*='posted-time-ago']"]);
+
+  const workplaceText = cleanLine(
+    document.querySelector(
+      ".job-details-fit-level-preferences, "
+      + ".job-details-jobs-unified-top-card__workplace-type, "
+      + ".jobs-unified-top-card__workplace-type"
+    )?.innerText || ""
+  );
+  const remoteHint = `${workplaceText} ${locationText} ${metaText}`;
+  let remote = "Not sure";
+  if (/\bremote\b/i.test(remoteHint)) remote = "Yes";
+  else if (/\b(on-?site|hybrid)\b/i.test(remoteHint)) remote = "No";
+
+  const extractByAboutHeading = () => {
+    const headings = Array.from(document.querySelectorAll("h1, h2, h3, h4, p, span, div"));
+    const anchor = headings.find(el => {
+      const text = cleanLine(el.textContent);
+      return /^about the job$/i.test(text) && el.children.length <= 2;
+    });
+    if (!anchor) return "";
+    let node = anchor.parentElement;
+    for (let depth = 0; depth < 6 && node && node !== document.body; depth += 1) {
+      const text = cleanMultiline(node.innerText);
+      if (text.length >= 120 && text.length <= 45000) return text;
+      node = node.parentElement;
+    }
+    return "";
+  };
+
+  const extractFromFullText = () => {
+    const rootText = cleanMultiline((document.querySelector("main") || document.body)?.innerText || "");
+    const startMatch = rootText.match(/(?:^|\n)About the job\s*\n+/i);
+    if (!startMatch || startMatch.index === undefined) return "";
+    let rest = rootText.slice(startMatch.index + startMatch[0].length);
+    const stopPattern = new RegExp(
+      "\\n(?:About the company|Meet the hiring team|People you can reach out to|"
+      + "Set alert for similar jobs|Similar jobs|How your profile and resume fit|"
+      + "Interested in working with us|More jobs)\\b",
+      "i"
+    );
+    const stopMatch = rest.match(stopPattern);
+    if (stopMatch && stopMatch.index !== undefined) {
+      rest = rest.slice(0, stopMatch.index);
+    }
+    rest = rest.trim();
+    return rest.length >= 80 ? rest : "";
+  };
+
+  let description = firstText([
+    "#job-details",
+    "[data-testid='expandable-text-box']",
+    ".jobs-description__content .jobs-box__html-content",
+    ".jobs-description-content__text",
+    ".jobs-description__container",
+    ".show-more-less-html__markup",
+    "article[class*='jobs-description']",
+    "[class*='jobs-description']"
+  ], true) || extractByAboutHeading() || extractFromFullText();
+  description = description
+    .replace(/^About the job\s*\n+/i, "")
+    .replace(/\n+(?:Show less|See less|See more|…\s*more)\s*$/i, "")
+    .trim();
+
+  const bodyText = cleanLine(document.body?.innerText).slice(0, 6000);
+  return JSON.stringify({
+    currentUrl: location.href,
+    jobId,
+    url: jobId ? `https://www.linkedin.com/jobs/view/${jobId}/` : location.href,
+    title,
+    company,
+    location: locationText,
+    remote,
+    posted,
+    description,
+    signedIn: Boolean(document.querySelector(
+        "nav.global-nav, #global-nav, a[href*='/feed'], a[href*='/mynetwork'], "
+        + "a[href*='/messaging'], a[href*='/notifications']"))
+      && !/\/login|\/authwall|\/checkpoint/i.test(location.pathname),
+    loginWall: /\/login|\/authwall|\/checkpoint/i.test(location.pathname)
+      || /sign in to linkedin|join linkedin/i.test(bodyText),
+    challenge: /security verification|let's do a quick security check|captcha/i.test(bodyText)
+  });
+})()
+"""
+
 
 class ChromeControlError(RuntimeError):
     pass
@@ -226,6 +407,10 @@ class Chrome:
     def execute(self, window: str, javascript: str) -> dict[str, Any]:
         return self._json(self._run(EXECUTE_IN_TAB, window, javascript))
 
+    def read_active_tab(self, javascript: str = LINKEDIN_JOB_DETAIL_JS) -> dict[str, Any]:
+        """Read the active tab of Chrome's front window without navigating or opening windows."""
+        return self._json(self._run(EXECUTE_IN_ACTIVE_TAB, javascript, timeout=30))
+
     def scroll(self, window: str) -> None:
         self._run(EXECUTE_IN_TAB, window, SCROLL_LINKEDIN_JS)
 
@@ -260,6 +445,10 @@ def canonical_url(value: str) -> str:
     linkedin_match = re.search(r"linkedin\.com/jobs/view/(\d+)", value)
     if linkedin_match:
         return f"https://www.linkedin.com/jobs/view/{linkedin_match.group(1)}/"
+    if parsed.netloc.lower().endswith("linkedin.com"):
+        current_job_id = parse_qs(parsed.query).get("currentJobId")
+        if current_job_id and current_job_id[0].isdigit():
+            return f"https://www.linkedin.com/jobs/view/{current_job_id[0]}/"
     host = parsed.netloc.lower().removeprefix("www.")
     if not parsed.scheme or not host:
         return ""

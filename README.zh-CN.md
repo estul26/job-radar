@@ -164,6 +164,7 @@ LinkedIn Job Review 表单 ────────┘                   │
 | `radar linkedin-search [...]` | 在你已登录的 Chrome 中搜索 LinkedIn（Mac，手动运行）并导入职位卡片 |
 | `radar linkedin-import FILE` | 导入 `linkedin-search --export` 保存的卡片 |
 | `radar linkedin-describe [...]` | 从职位的公开页面读取描述，填入等待描述的 LinkedIn Issue（可选，在你自己的电脑上运行） |
+| `radar linkedin-clip [...]` | 一键采集 Chrome 当前标签页的 LinkedIn 职位（Mac），回填或新建 Issue |
 | `radar scan-slot …`、`radar record-claim …` | `daily-jobs.yml` 的早晚扫描去重 |
 
 离线检查你的评分：按照 `tests/fixtures/sample_jobs.json` 的格式保存几个你想申请的职位，然后对它们运行一次扫描

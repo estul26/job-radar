@@ -13,6 +13,7 @@ radar email-ingest                import LinkedIn alert emails as review Issues
 radar linkedin-search [...]       search LinkedIn in your signed-in Chrome (Mac, by hand); import the cards
 radar linkedin-import FILE        import job cards saved by linkedin-search --export
 radar linkedin-describe [...]     fill in waiting LinkedIn Issues from their public posting pages (opt-in)
+radar linkedin-clip [...]         clip the LinkedIn job in Chrome's active tab into matching Issue(s)
 """
 
 from __future__ import annotations
@@ -202,6 +203,21 @@ def _linkedin_describe(args: argparse.Namespace) -> int:
     return describe_main(max_jobs=args.max, dry_run=args.dry_run)
 
 
+def _linkedin_clip(args: argparse.Namespace) -> int:
+    from .commands.linkedin_clip import main as clip_main
+    from .commands.linkedin_clip import parse_repos
+
+    if not parse_repos(args.repo):
+        _use_checkout_repository()
+    return clip_main(
+        repos=args.repo,
+        create_repo=args.create_repo,
+        dry_run=args.dry_run,
+        force=args.force,
+        notify=args.notify,
+    )
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="radar", description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -277,6 +293,28 @@ def main(argv: Sequence[str] | None = None) -> int:
     describe.add_argument("--max", type=int, default=15, help="postings to read in one run, 1-40 (15)")
     describe.add_argument("--dry-run", action="store_true", help="read the postings but change no Issue")
     describe.set_defaults(handler=_linkedin_describe)
+
+    clip = commands.add_parser(
+        "linkedin-clip",
+        help="clip the LinkedIn job currently open in Chrome's active tab into matching Issue(s)",
+    )
+    clip.add_argument(
+        "--repo",
+        action="append",
+        default=[],
+        metavar="OWNER/REPO",
+        help="target GitHub repo (repeatable or comma-separated; defaults to JOB_RADAR_REPOS or current checkout)",
+    )
+    clip.add_argument(
+        "--create-repo",
+        default="",
+        metavar="OWNER/REPO",
+        help="repo to create a new Issue in when no existing Issue matches (defaults to --repo when only one)",
+    )
+    clip.add_argument("--dry-run", action="store_true", help="read the tab and report what would change; edit nothing")
+    clip.add_argument("--force", action="store_true", help="overwrite an Issue's description even if already filled")
+    clip.add_argument("--notify", action="store_true", help="show a macOS notification with the result")
+    clip.set_defaults(handler=_linkedin_clip)
 
     args = parser.parse_args(argv)
     return args.handler(args)

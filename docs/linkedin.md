@@ -188,6 +188,28 @@ own risk and sparingly. It is built to stay small and slow:
 - It refuses to run again within 12 hours (`--force` overrides) and refuses to run in GitHub
   Actions or any CI. Run it by hand; don't put it on a schedule.
 
+## Clipping the active Chrome tab (Mac)
+
+To skip copy-pasting descriptions into `needs:description` Issues, `radar linkedin-clip` reads
+only the LinkedIn job posting currently open in Chrome's active tab — it never navigates,
+opens windows, or visits links on your behalf:
+
+```bash
+radar linkedin-clip --dry-run                       # check what it reads; change nothing
+radar linkedin-clip                                 # fill matching Issue, or create one
+radar linkedin-clip --repo org/a --repo org/b       # search across multiple repositories
+radar linkedin-clip --repo org/a --repo org/b --create-repo org/a
+```
+
+- If a matching `needs:description` Issue exists (matched by canonical LinkedIn job URL), it
+  replaces the placeholder with the full description and removes `needs:description`, which
+  triggers scoring immediately.
+- If no matching Issue exists, it creates a new `[LinkedIn Job]` Issue with the full description
+  when a single repository is targeted (or when `--create-repo` is set).
+- `tools/mac/clip-linkedin-job.sh` wraps this with `--notify` (macOS notification) and supports
+  `JOB_RADAR_REPOS`, `JOB_RADAR_CREATE_REPO` and `JOB_RADAR_GH_USER` so you can bind it to a
+  global keyboard shortcut in macOS **Shortcuts**.
+
 ## The Issue form
 
 Paste the job URL, title, company, location, remote yes/no and the **full** description, then

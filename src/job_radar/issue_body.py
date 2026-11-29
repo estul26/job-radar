@@ -161,6 +161,76 @@ def render_linkedin_search(candidate: dict[str, str]) -> str:
     )
 
 
+def truncate_description(description: str) -> str:
+    text = str(description or "").strip()
+    if len(text) > MAX_DESCRIPTION_CHARS:
+        return text[:MAX_DESCRIPTION_CHARS].rstrip() + "\n\n[Description truncated in GitHub Issue.]"
+    return text
+
+
+def fill_description(body: str, description: str) -> str:
+    """Replace the placeholder (or existing Job description section) with the full job description."""
+    text = truncate_description(description)
+    if not text:
+        raise ValueError("Job description is empty.")
+    if PLACEHOLDER_MARKER in body:
+        lines = body.splitlines()
+        replaced = False
+        out: list[str] = []
+        for line in lines:
+            if not replaced and PLACEHOLDER_MARKER in line:
+                out.append(text)
+                replaced = True
+            else:
+                out.append(line)
+        return "\n".join(out) + ("\n" if body.endswith("\n") else "")
+
+    matches = list(_HEADING.finditer(body))
+    for index, match in enumerate(matches):
+        if match.group(1).strip().lower() == "job description":
+            start = match.end()
+            end = matches[index + 1].start() if index + 1 < len(matches) else len(body)
+            suffix = "\n\n" + body[end:].lstrip("\n") if end < len(body) else "\n"
+            return body[:start] + "\n\n" + text + suffix
+    return body.rstrip() + "\n\n### Job description\n\n" + text + "\n"
+
+
+def render_linkedin_job(job: dict[str, str]) -> str:
+    """Body of a LinkedIn Issue created with its full description already clipped from Chrome."""
+    remote = str(job.get("remote") or "").strip()
+    if not remote:
+        remote = "Yes" if "remote" in str(job.get("location") or "").lower() else "Not sure"
+    description = truncate_description(str(job.get("description") or ""))
+    return f"""### LinkedIn job URL
+
+{str(job.get("job_url") or "").strip()}
+
+### Job title
+
+{str(job.get("title") or "").strip()}
+
+### Company
+
+{str(job.get("company") or "").strip()}
+
+### Location
+
+{str(job.get("location") or "").strip()}
+
+### Remote?
+
+{remote}
+
+### Date posted (optional)
+
+{str(job.get("date_posted") or "").strip()}
+
+### Job description
+
+{description}
+"""
+
+
 def _render_linkedin_card(candidate: dict[str, str], source_heading: str, source_intro: str) -> str:
     """A LinkedIn job known only from its card: the Issue Form headings with a placeholder description."""
     remote = "Yes" if "remote" in candidate["location"].lower() else "Not sure"
